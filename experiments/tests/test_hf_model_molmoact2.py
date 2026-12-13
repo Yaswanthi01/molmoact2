@@ -14,6 +14,7 @@ from olmo.hf_model.configuration_molmoact2 import (
     MolmoAct2VitConfig,
 )
 from olmo.hf_model.convert_molmoact2_to_hf import (
+    _load_converted_state_dict,
     _save_norm_stats,
     _validate_release_config,
     convert_molmoact2,
@@ -145,6 +146,28 @@ def test_hf_model_has_no_state_token_value_bias_surface():
     assert not hasattr(cfg, "state_token_value_encoding_scale")
     assert not any(name.endswith("state_token_value_bias") for name, _ in model.named_buffers())
     assert "model.state_token_value_bias" not in model.state_dict()
+
+
+def test_low_memory_hf_load_materializes_meta_model_without_copying_parameters():
+    cfg = _tiny_config()
+    source_model = MolmoAct2ForConditionalGeneration(cfg)
+    source_state = {
+        key: value.detach().clone()
+        for key, value in source_model.state_dict().items()
+    }
+    with torch.device("meta"):
+        target_model = MolmoAct2ForConditionalGeneration(cfg)
+
+    target_model = _load_converted_state_dict(
+        target_model,
+        source_state,
+        low_memory=True,
+    )
+
+    target_state = target_model.state_dict()
+    assert all(value.device.type != "meta" for value in target_state.values())
+    parameter_key = next(iter(dict(target_model.named_parameters())))
+    assert target_state[parameter_key].data_ptr() == source_state[parameter_key].data_ptr()
 
 
 def test_hf_checkpoint_loader_converts_state_keys_and_layout():

@@ -12,7 +12,7 @@ def test_panda_three_task_absolute_uses_only_requested_full_datasets():
     assert group.name == "lerobot:panda_ee_state_absolute"
     assert [dataset.dataset_name for dataset in group.datasets] == [
         "lerobot:panda_drawer_ee_state_absolute_molmoact2_v3",
-        "lerobot:panda_sort_three_continued_ee_fullres_full_v30",
+        "lerobot:panda_sort_three_continued_ee_state_absolute_molmoact2_v3",
         "lerobot:panda_stack_two_cup_ee_state_absolute_molmoact2_v3",
     ]
 
@@ -33,7 +33,7 @@ def test_panda_three_task_window_proportional_uses_valid_window_counts():
     rates = _dataset_rates("panda_three_task_window_proportional")
     total_windows = 153_420 + 51_862 + 68_090
 
-    assert rates["lerobot:panda_sort_three_continued_ee_fullres_full_v30"] == pytest.approx(
+    assert rates["lerobot:panda_sort_three_continued_ee_state_absolute_molmoact2_v3"] == pytest.approx(
         153_420 / total_windows
     )
     assert rates["lerobot:panda_stack_two_cup_ee_state_absolute_molmoact2_v3"] == pytest.approx(

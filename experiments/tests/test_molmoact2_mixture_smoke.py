@@ -21,6 +21,7 @@ def test_requested_lerobot_mixtures_build_and_are_normalized():
         "yam",
         "so100_so101",
         "panda_multitask_absolute",
+        "panda_six_task_absolute",
     ):
         plan = get_lerobot_training_data_plan(name)
         assert plan.combined_mixture
@@ -43,6 +44,22 @@ def test_panda_multitask_absolute_groups_both_tasks_under_one_normalization_tag(
     assert metadata["action_key"] == "action"
     assert metadata["action_dim"] == 8
     assert metadata["action_horizon"] == 30
+
+
+def test_panda_six_task_absolute_groups_all_datasets_under_one_normalization_tag():
+    plan = get_lerobot_training_data_plan("panda_six_task_absolute")
+
+    assert len(plan.robot_mixture) == 1
+    group = plan.robot_mixture[0]
+    assert group.name == "lerobot:panda_ee_state_absolute"
+    assert [dataset.dataset_name for dataset in group.datasets] == [
+        "lerobot:panda_stack_two_cup_ee_state_absolute_molmoact2_v3",
+        "lerobot:panda_drawer_ee_state_absolute_molmoact2_v3",
+        "lerobot:panda_sort_three_no_green_ee_state_absolute_molmoact2_v3",
+        "lerobot:panda_sort_three_no_red_ee_state_absolute_molmoact2_v3",
+        "lerobot:panda_sort_three_no_yellow_ee_state_absolute_molmoact2_v3",
+        "lerobot:panda_sort_three_all_ee_state_absolute_molmoact2_v3",
+    ]
 
 
 def test_removed_lerobot_mixture_names_are_rejected():

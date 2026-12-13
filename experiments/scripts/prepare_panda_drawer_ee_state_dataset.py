@@ -171,15 +171,13 @@ def _copy_dataset_tree(source: Path, output: Path, *, overwrite: bool, symlink_v
             )
         shutil.rmtree(output)
 
-    shutil.copytree(source, output, ignore=shutil.ignore_patterns(".cache"))
+    ignored_entries = [".cache"]
+    if symlink_videos:
+        ignored_entries.append("videos")
+    shutil.copytree(source, output, ignore=shutil.ignore_patterns(*ignored_entries))
 
     if symlink_videos:
         videos = output / "videos"
-        if videos.exists() or videos.is_symlink():
-            if videos.is_dir() and not videos.is_symlink():
-                shutil.rmtree(videos)
-            else:
-                videos.unlink()
         videos.symlink_to(source.resolve() / "videos", target_is_directory=True)
 
 

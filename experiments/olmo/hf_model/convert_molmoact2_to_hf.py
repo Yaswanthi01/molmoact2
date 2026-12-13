@@ -584,17 +584,36 @@ def _refresh_deterministic_hf_buffers(hf_model: MolmoAct2ForConditionalGeneratio
             module.original_inv_freq = module.inv_freq
 
 
+def _load_converted_state_dict(
+    hf_model: MolmoAct2ForConditionalGeneration,
+    new_state_dict: dict[str, Any],
+    *,
+    low_memory: bool,
+) -> MolmoAct2ForConditionalGeneration:
+    hf_model.eval()
+    if not low_memory:
+        hf_model = hf_model.to(torch.float32)
+    _refresh_deterministic_hf_buffers(hf_model)
+    for key, value in hf_model.state_dict().items():
+        if key not in new_state_dict and key.endswith(".inv_freq"):
+            new_state_dict[key] = value.detach().clone()
+    hf_model.load_state_dict(new_state_dict, strict=True, assign=low_memory)
+    return hf_model
+
+
 def convert_model(
     checkpoint_dir: str,
     model_config: BaseModelConfig,
     hf_config: MolmoAct2Config,
+    low_memory: bool = False,
 ) -> MolmoAct2ForConditionalGeneration:
     """Convert model to HF-compatible model"""
     with torch.device("meta"):
         model = model_config.build_model()
         hf_model = MolmoAct2ForConditionalGeneration(hf_config)
     model.to_empty(device=torch.device("cpu"))
-    hf_model.to_empty(device=torch.device("cpu"))
+    if not low_memory:
+        hf_model.to_empty(device=torch.device("cpu"))
 
     load_model_state(checkpoint_dir, model)
     model.eval()
@@ -602,13 +621,18 @@ def convert_model(
     state_dict = model.state_dict()
 
     new_state_dict = convert_molmoact2(state_dict, hf_config, model_config.llm.weight_tying)
-    hf_model.eval()
-    hf_model = hf_model.to(torch.float32)
-    _refresh_deterministic_hf_buffers(hf_model)
-    for key, value in hf_model.state_dict().items():
-        if key not in new_state_dict and key.endswith(".inv_freq"):
-            new_state_dict[key] = value.detach().clone()
-    hf_model.load_state_dict(new_state_dict, strict=True)
+    hf_model = _load_converted_state_dict(
+        hf_model,
+        new_state_dict,
+        low_memory=low_memory,
+    )
+    if low_memory:
+        # The HF parameters now own the converted source storage, so the source
+        # module and state-dict containers can be released before serialization.
+        del model
+        del state_dict
+        del new_state_dict
+        gc.collect()
     return hf_model
 
 
@@ -619,6 +643,7 @@ def save(
     override_max_model_len: Optional[int],
     max_shard_size: str,
     add_action_expert: bool = True,
+    low_memory: bool = False,
 ) -> None:
     logger.info(f"Loading model config from {checkpoint_dir}")
     config_path = resource_path(select_checkpoint(checkpoint_dir), "config.yaml")
@@ -632,7 +657,7 @@ def save(
     )
 
     logger.info(f"Save HF-compatible model config and checkpoint to {output_dir}")
-    hf_model = convert_model(checkpoint_dir, model_config, hf_config)
+    hf_model = convert_model(checkpoint_dir, model_config, hf_config, low_memory=low_memory)
 
     hf_model.save_pretrained(output_dir, max_shard_size=max_shard_size)
     _save_norm_stats(model_config, output_dir)
@@ -805,6 +830,14 @@ def main():
             "Use '--add_action_expert false' to export only the VLM behavior."
         ),
     )
+    parser.add_argument(
+        "--low_memory",
+        action="store_true",
+        help=(
+            "Assign converted tensors directly into a meta-initialized HF model. "
+            "This avoids holding separate source and destination FP32 model copies."
+        ),
+    )
     args = parser.parse_args()
     prepare_cli_environment()
 
@@ -815,6 +848,7 @@ def main():
         args.override_max_model_len,
         args.max_shard_size,
         args.add_action_expert,
+        args.low_memory,
     )
 
 

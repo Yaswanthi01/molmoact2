@@ -30,28 +30,29 @@ add_group() {
   done
 }
 
-DRAWER_AND_CUP_STEPS=(10000 20000 30000 50000 60000 70000 80000 90000)
+DRAWER_AND_CUP_FULL_STEPS=(10000 20000 30000 50000 60000 70000 80000 90000)
+DRAWER_AND_CUP_LORA_STEPS=(10000 20000 30000 50000 60000 70000 80000)
 
 add_group \
   drawer full \
   "panda-drawer-ee-state-absolute-full-h30s30-bs32-2gpu-120k|panda-drawer-ee-state-absolute-full-h30s30-bs32-120k" \
   "" \
-  "${DRAWER_AND_CUP_STEPS[@]}"
+  "${DRAWER_AND_CUP_FULL_STEPS[@]}"
 add_group \
   drawer lora \
   "panda-drawer-ee-state-absolute-lora-h30s30-bs32-120k" \
   "-merged" \
-  "${DRAWER_AND_CUP_STEPS[@]}"
+  "${DRAWER_AND_CUP_LORA_STEPS[@]}"
 add_group \
   cup full \
   "panda-stack-two-cup-ee-state-absolute-full-h30s30-bs32-2gpu-120k|panda-stack-two-cup-ee-state-absolute-full-h30s30-bs32-120k" \
   "" \
-  "${DRAWER_AND_CUP_STEPS[@]}"
+  "${DRAWER_AND_CUP_FULL_STEPS[@]}"
 add_group \
   cup lora \
   "panda-stack-two-cup-ee-state-absolute-lora-h30s30-bs32-120k" \
   "-merged" \
-  "${DRAWER_AND_CUP_STEPS[@]}"
+  "${DRAWER_AND_CUP_LORA_STEPS[@]}"
 add_group \
   sort full \
   "panda-sort-three-absolute-all-full-h30s30-bs64-4gpu-120k|panda-sort-three-absolute-all-full-h30s30-bs64-120k" \
@@ -63,8 +64,8 @@ add_group \
   "-merged" \
   10000 20000 30000 40000
 
-if (( ${#TASKS[@]} != 42 )); then
-  echo "Internal error: expected 42 exports, found ${#TASKS[@]}" >&2
+if (( ${#TASKS[@]} != 40 )); then
+  echo "Internal error: expected 40 exports, found ${#TASKS[@]}" >&2
   exit 1
 fi
 
@@ -165,11 +166,18 @@ convert_one() {
   echo "Source: $RESOLVED_SOURCE"
   echo "Output: $output_dir"
 
+  converter_args=(
+    --attn_implementation sdpa
+    --max_shard_size 5GB
+  )
+  if [[ "${MOLMO_HF_LOW_MEMORY:-0}" == "1" ]]; then
+    converter_args+=(--low_memory)
+  fi
+
   python -m olmo.hf_model.convert_molmoact2_to_hf \
     "$RESOLVED_SOURCE" \
     "$output_dir" \
-    --attn_implementation sdpa \
-    --max_shard_size 5GB \
+    "${converter_args[@]}" \
     2>&1 | tee -a "$log_file"
 
   printf '{\n  "index": %s,\n  "task": "%s",\n  "mode": "%s",\n  "step": %s,\n  "source_checkpoint": "%s",\n  "output_directory": "%s"\n}\n' \

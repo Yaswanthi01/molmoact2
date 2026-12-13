@@ -40,16 +40,7 @@ export WANDB_API_KEY="${WANDB_API_KEY:-}"
 
 `launch_scripts/train_lerobot.py` accepts local checkpoint paths, URLs, and Hugging Face model IDs.
 
-| Stage | Start checkpoint |
-| --- | --- |
-| ER training | `https://storage.googleapis.com/oe-training-public/Molmo2-1225/Molmo2-4B.tar` |
-| MolmoAct2 pretraining | `allenai/Molmo2-ER` |
-| MolmoAct2 post-training | `allenai/MolmoAct2-Pretrain` |
-| Standard fine-tuning | `allenai/MolmoAct2` |
-| Depth fine-tuning | `allenai/MolmoAct2-Think` |
-| Bimanual YAM fine-tuning | `allenai/MolmoAct2-BimanualYAM` |
-| DROID fine-tuning | `allenai/MolmoAct2-DROID` |
-| SO100/SO101 fine-tuning | `allenai/MolmoAct2-SO100_101` |
+* [ ] StageStart checkpointER training`https://storage.googleapis.com/oe-training-public/Molmo2-1225/Molmo2-4B.tar`MolmoAct2 pretraining`allenai/Molmo2-ER`MolmoAct2 post-training`allenai/MolmoAct2-Pretrain`Standard fine-tuning`allenai/MolmoAct2`Depth fine-tuning`allenai/MolmoAct2-Think`Bimanual YAM fine-tuning`allenai/MolmoAct2-BimanualYAM`DROID fine-tuning`allenai/MolmoAct2-DROID`SO100/SO101 fine-tuning`allenai/MolmoAct2-SO100_101`
 
 ## Depth Annotations
 
