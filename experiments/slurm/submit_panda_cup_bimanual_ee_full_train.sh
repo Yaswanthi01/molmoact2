@@ -38,16 +38,7 @@ GIT_COMMIT=$(git -C "$REPO_ROOT" rev-parse HEAD)
 SUBMITTED_AT=$(date --iso-8601=seconds)
 EOF
 
-{
-  echo "=== partitions ==="
-  sinfo -p gpu_h100,gpu_h100_il,gpu_h100_short,dev_gpu_h100,gpu_a100_il,gpu_a100_short -o '%20P %8a %12l %8D %8t %20G %N' 2>&1 || true
-  echo
-  echo "=== GPU nodes ==="
-  sinfo -N -p gpu_h100,gpu_h100_il,gpu_h100_short,dev_gpu_h100,gpu_a100_il,gpu_a100_short -o '%18N %20P %10T %20G %8c %10m' 2>&1 || true
-  echo
-  echo "=== current user queue ==="
-  squeue -u "$USER" -o '%.18i %.28j %.10T %.18P %.10M %.30R' 2>&1 || true
-} > "$RUN_DIR/cluster_snapshot_at_submit.txt"
+bash "$SCRIPT_DIR/show_gpu_availability.sh" > "$RUN_DIR/cluster_snapshot_at_submit.txt" 2>&1 || true
 git -C "$REPO_ROOT" status --short > "$RUN_DIR/git_status_at_submit.txt"
 
 cleanup_on_error() {

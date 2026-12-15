@@ -6,6 +6,10 @@
 bash experiments/slurm/show_gpu_availability.sh
 ```
 
+bwUniCluster restricts direct `sinfo` node queries to administrators. This
+wrapper uses the supported `sinfo_t_idle` command and also displays the user's
+queue and Slurm's estimated start times.
+
 ## Smoke test
 
 ```bash
