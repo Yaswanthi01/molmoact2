@@ -17,32 +17,30 @@ date --iso-8601=seconds > "$JOB_DIR/started_at.txt"
 env | sort > "$JOB_DIR/environment.txt"
 scontrol show job "$SLURM_JOB_ID" > "$JOB_DIR/slurm_job.txt"
 
-if [[ "${CHAIN_CONTINUATION:-0}" != "1" ]]; then
-  : "${RACE_DIR:?RACE_DIR is required for the initial allocation race}"
-  : "${RACE_ROLE:?RACE_ROLE must be preferred or fallback}"
-  for _ in $(seq 1 60); do
-    [[ -s "$RACE_DIR/preferred_job_id" && -s "$RACE_DIR/fallback_job_id" ]] && break
-    sleep 1
-  done
-  if [[ ! -s "$RACE_DIR/preferred_job_id" || ! -s "$RACE_DIR/fallback_job_id" ]]; then
-    echo "Timed out waiting for paired job IDs in $RACE_DIR" >&2
-    exit 1
-  fi
+: "${RACE_DIR:?RACE_DIR is required for every allocation race}"
+: "${RACE_ROLE:?RACE_ROLE must be preferred or fallback}"
+for _ in $(seq 1 60); do
+  [[ -s "$RACE_DIR/preferred_job_id" && -s "$RACE_DIR/fallback_job_id" ]] && break
+  sleep 1
+done
+if [[ ! -s "$RACE_DIR/preferred_job_id" || ! -s "$RACE_DIR/fallback_job_id" ]]; then
+  echo "Timed out waiting for paired job IDs in $RACE_DIR" >&2
+  exit 1
+fi
 
-  PREFERRED_JOB_ID="$(<"$RACE_DIR/preferred_job_id")"
-  FALLBACK_JOB_ID="$(<"$RACE_DIR/fallback_job_id")"
-  CLAIM_DIR="$RACE_DIR/claimed"
-  if mkdir "$CLAIM_DIR" 2>/dev/null; then
-    printf '%s job %s\n' "$RACE_ROLE" "$SLURM_JOB_ID" > "$CLAIM_DIR/owner"
-  else
-    echo "Another allocation already claimed this run: $(<"$CLAIM_DIR/owner")"
-    exit 0
-  fi
-  if [[ "$RACE_ROLE" == "preferred" ]]; then
-    scancel "$FALLBACK_JOB_ID" 2>/dev/null || true
-  else
-    scancel "$PREFERRED_JOB_ID" 2>/dev/null || true
-  fi
+PREFERRED_JOB_ID="$(<"$RACE_DIR/preferred_job_id")"
+FALLBACK_JOB_ID="$(<"$RACE_DIR/fallback_job_id")"
+CLAIM_DIR="$RACE_DIR/claimed"
+if mkdir "$CLAIM_DIR" 2>/dev/null; then
+  printf '%s job %s\n' "$RACE_ROLE" "$SLURM_JOB_ID" > "$CLAIM_DIR/owner"
+else
+  echo "Another allocation already claimed this segment: $(<"$CLAIM_DIR/owner")"
+  exit 0
+fi
+if [[ "$RACE_ROLE" == "preferred" ]]; then
+  scancel "$FALLBACK_JOB_ID" 2>/dev/null || true
+else
+  scancel "$PREFERRED_JOB_ID" 2>/dev/null || true
 fi
 
 cd "$MOLMO_REPO_ROOT"
@@ -72,12 +70,25 @@ export WANDB_PROJECT="${WANDB_PROJECT:-molmoact2-panda-bimanual}"
 export WANDB_ENTITY="${WANDB_ENTITY:-yaswanthi2001-karlsruhe-institute-of-technology}"
 export PYTORCH_ALLOC_CONF="expandable_segments:True"
 
-TRAIN_STEPS="${TRAIN_STEPS:-50000}"
-SAVE_INTERVAL="${SAVE_INTERVAL:-5000}"
-GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-32}"
-DEVICE_BATCH_SIZE="${DEVICE_BATCH_SIZE:-1}"
-SEGMENT_TRAIN_SECONDS="${SEGMENT_TRAIN_SECONDS:-162000}"
-RUN_NAME="${FULL_RUN_NAME:-$(basename "$RUN_DIR")}"
+if [[ -f "$RUN_DIR/run.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$RUN_DIR/run.env"
+  set +a
+fi
+
+export TRAIN_STEPS="${TRAIN_STEPS:-50000}"
+export SAVE_INTERVAL="${SAVE_INTERVAL:-5000}"
+export GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-32}"
+export DEVICE_BATCH_SIZE="${DEVICE_BATCH_SIZE:-1}"
+export SEGMENT_TRAIN_SECONDS="${SEGMENT_TRAIN_SECONDS:-162000}"
+export PREFERRED_GPUS="${PREFERRED_GPUS:-2}"
+export FALLBACK_GPUS="${FALLBACK_GPUS:-1}"
+export FALLBACK_NICE="${FALLBACK_NICE:-10000}"
+export PREFERRED_PARTITIONS="${PREFERRED_PARTITIONS:-gpu_h100,gpu_h100_il}"
+export FALLBACK_PARTITIONS="${FALLBACK_PARTITIONS:-gpu_h100,gpu_h100_il,gpu_a100_il}"
+export FULL_RUN_NAME="${FULL_RUN_NAME:-$(basename "$RUN_DIR")}"
+RUN_NAME="$FULL_RUN_NAME"
 SAVE_FOLDER="$RUN_DIR/checkpoints"
 
 if (( GLOBAL_BATCH_SIZE % (GPU_COUNT * DEVICE_BATCH_SIZE) != 0 )); then
@@ -116,6 +127,7 @@ nvidia-smi
 
 if (( starting_step >= TRAIN_STEPS )); then
   echo "Target already reached; no training needed."
+  rm -f "$RUN_DIR/status/next_job_ids.txt"
   printf 'completed step%s at %s\n' "$starting_step" "$(date --iso-8601=seconds)" > "$RUN_DIR/status/completed.txt"
   exit 0
 fi
@@ -163,20 +175,57 @@ date --iso-8601=seconds > "$JOB_DIR/finished_at.txt"
 echo "Latest completed checkpoint: step${latest_step}"
 
 if (( latest_step < TRAIN_STEPS )); then
-  echo "Submitting the next segment after job $SLURM_JOB_ID."
-  next_result="$(sbatch --parsable \
+  if (( latest_step <= starting_step )); then
+    echo "No checkpoint progress made (starting_step=${starting_step}, latest_step=${latest_step}); not submitting continuation." >&2
+    exit 1
+  fi
+
+  echo "Submitting a fresh allocation race for the next segment."
+  NEXT_RACE_DIR="$RUN_DIR/coordination/segment-step${latest_step}-after-${SLURM_JOB_ID}"
+  mkdir -p "$NEXT_RACE_DIR"
+
+  cleanup_next_race_on_error() {
+    if [[ -n "${next_preferred_id:-}" ]]; then
+      scancel "$next_preferred_id" 2>/dev/null || true
+    fi
+  }
+  trap cleanup_next_race_on_error ERR
+
+  next_preferred_result="$(sbatch --parsable \
     --dependency="afterok:${SLURM_JOB_ID}" \
-    --job-name="panda-ee-${RUN_NAME:0:24}" \
-    --partition="$SLURM_JOB_PARTITION" \
-    --gres="gpu:$GPU_COUNT" \
+    --job-name=panda-ee-next-preferred \
+    --partition="$PREFERRED_PARTITIONS" \
+    --gres="gpu:$PREFERRED_GPUS" \
     --output="$RUN_DIR/slurm-%j.out" \
     --error="$RUN_DIR/slurm-%j.err" \
-    --export="ALL,CHAIN_CONTINUATION=1,RUN_DIR=$RUN_DIR,MOLMO_REPO_ROOT=$MOLMO_REPO_ROOT" \
+    --export="ALL,RUN_DIR=$RUN_DIR,RACE_DIR=$NEXT_RACE_DIR,RACE_ROLE=preferred,MOLMO_REPO_ROOT=$MOLMO_REPO_ROOT" \
     "$MOLMO_REPO_ROOT/experiments/slurm/panda_cup_bimanual_ee_full_train.slurm")"
-  next_job_id="${next_result%%;*}"
-  printf '%s\n' "$next_job_id" > "$RUN_DIR/status/next_job_id.txt"
-  echo "Submitted continuation job $next_job_id"
+  next_preferred_id="${next_preferred_result%%;*}"
+  printf '%s\n' "$next_preferred_id" > "$NEXT_RACE_DIR/preferred_job_id"
+
+  next_fallback_result="$(sbatch --parsable \
+    --dependency="afterok:${SLURM_JOB_ID}" \
+    --job-name=panda-ee-next-fallback \
+    --partition="$FALLBACK_PARTITIONS" \
+    --gres="gpu:$FALLBACK_GPUS" \
+    --nice="$FALLBACK_NICE" \
+    --output="$RUN_DIR/slurm-%j.out" \
+    --error="$RUN_DIR/slurm-%j.err" \
+    --export="ALL,RUN_DIR=$RUN_DIR,RACE_DIR=$NEXT_RACE_DIR,RACE_ROLE=fallback,MOLMO_REPO_ROOT=$MOLMO_REPO_ROOT" \
+    "$MOLMO_REPO_ROOT/experiments/slurm/panda_cup_bimanual_ee_full_train.slurm")"
+  next_fallback_id="${next_fallback_result%%;*}"
+  printf '%s\n' "$next_fallback_id" > "$NEXT_RACE_DIR/fallback_job_id"
+  trap - ERR
+
+  if [[ ! -f "$RUN_DIR/segment_races.tsv" ]]; then
+    printf 'after_step\tpreferred_job_id\tfallback_job_id\trace_dir\n' > "$RUN_DIR/segment_races.tsv"
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$latest_step" "$next_preferred_id" "$next_fallback_id" "$NEXT_RACE_DIR" >> "$RUN_DIR/segment_races.tsv"
+  printf '%s %s\n' "$next_preferred_id" "$next_fallback_id" > "$RUN_DIR/status/next_job_ids.txt"
+  echo "Next preferred job: $next_preferred_id ($PREFERRED_GPUS GPUs on $PREFERRED_PARTITIONS)"
+  echo "Next fallback job: $next_fallback_id ($FALLBACK_GPUS GPU on $FALLBACK_PARTITIONS, nice=$FALLBACK_NICE)"
 else
+  rm -f "$RUN_DIR/status/next_job_ids.txt"
   printf 'completed step%s at %s\n' "$latest_step" "$(date --iso-8601=seconds)" > "$RUN_DIR/status/completed.txt"
   echo "Full training completed successfully."
 fi
