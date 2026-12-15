@@ -95,7 +95,7 @@ nvidia-smi
 
 cd "$MOLMO_REPO_ROOT/experiments"
 torchrun --standalone --nproc-per-node="$GPU_COUNT" \
-  launch_scripts/train_lerobot.py \
+  scripts/launch_bimanual_train.py \
   allenai/MolmoAct2 \
   panda_cup_bimanual \
   --frame_loading_backend=av \
