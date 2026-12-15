@@ -389,6 +389,28 @@ def build_molmoact2_so100_so101() -> Tuple[List[RawMixtureEntry], Dict[str, Dict
     )
 
 
+def build_molmoact2_panda_cup_bimanual() -> Tuple[List[RawMixtureEntry], Dict[str, Dict[str, object]]]:
+    """Fine-tuning mixture for the canonicalized dual-Panda cup dataset."""
+    return build_single_lerobot_mixture(
+        name="panda_cup_bimanual",
+        tag="panda_cup_bimanual",
+        repo_ids=["kitalr/panda_cup_task_bimanual_ee_consistent_v3"],
+        action_key="action",
+        state_keys=["observation.state"],
+        camera_keys=[
+            "observation.images.main.left",
+            "observation.images.left.gripper.rgb",
+            "observation.images.right.gripper.rgb",
+        ],
+        normalize_gripper=False,
+        setup_type="bimanual franka panda robotic arms performing a tabletop cup task",
+        control_mode="absolute bimanual end-effector pose with current EE poses in state",
+        action_horizon=30,
+        n_action_steps=30,
+        action_dim=16,
+    )
+
+
 MOLMOACT2_LEROBOT_MIXTURES: Dict[str, MixtureBuilder] = {
     "pre_post_train": build_molmoact2_pre_post_train,
     "droid": build_molmoact2_droid,
@@ -396,4 +418,5 @@ MOLMOACT2_LEROBOT_MIXTURES: Dict[str, MixtureBuilder] = {
     "libero_goal": build_molmoact2_libero_goal,
     "yam": build_molmoact2_yam,
     "so100_so101": build_molmoact2_so100_so101,
+    "panda_cup_bimanual": build_molmoact2_panda_cup_bimanual,
 }
