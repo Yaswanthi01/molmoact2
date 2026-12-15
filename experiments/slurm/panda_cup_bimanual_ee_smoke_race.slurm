@@ -53,7 +53,7 @@ fi
 
 cd "$MOLMO_REPO_ROOT"
 
-VENV_PATH="${MOLMO_VENV:-$MOLMO_REPO_ROOT/.venv_molmoact312}"
+VENV_PATH="${MOLMO_VENV:-$MOLMO_REPO_ROOT/.venv}"
 if [[ -f "$VENV_PATH/bin/activate" ]]; then
   source "$VENV_PATH/bin/activate"
 elif ! python -c 'import torch' >/dev/null 2>&1; then
@@ -74,7 +74,8 @@ export LEROBOT_DATA_ROOT="$MOLMO_REPO_ROOT/datasets"
 export MOLMO_DATA_DIR="$MOLMO_REPO_ROOT/datasets"
 export LEROBOT_VIDEO_BACKEND=pyav
 export HF_HOME="${HF_HOME:-$MOLMO_REPO_ROOT/.cache/huggingface}"
-export WANDB_MODE="${WANDB_MODE:-offline}"
+export WANDB_MODE="${WANDB_MODE:-online}"
+export WANDB_PROJECT="${WANDB_PROJECT:-molmoact2-panda-bimanual}"
 export PYTORCH_ALLOC_CONF="expandable_segments:True"
 
 SMOKE_STEPS="${SMOKE_STEPS:-20}"
