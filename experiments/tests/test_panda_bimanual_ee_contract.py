@@ -86,6 +86,10 @@ class PandaBimanualEEContractTest(unittest.TestCase):
             self.assertEqual(prepared_info["features"]["observation.state"]["shape"], [30])
             self.assertEqual(prepared_info["features"]["action"]["shape"], [16])
 
+            prepared_stats = json.loads((output / "meta" / "stats.json").read_text())
+            self.assertNotIn("names", prepared_stats["observation.state"])
+            self.assertNotIn("names", prepared_stats["action"])
+
     def test_mixture_declares_absolute_bimanual_ee_actions(self):
         launch_scripts = REPO_ROOT / "experiments"
         sys.path.insert(0, str(launch_scripts))

@@ -191,14 +191,14 @@ def _concat(df: Any, keys: tuple[str, ...]) -> np.ndarray:
     return np.concatenate([_stack(df, key) for key in keys], axis=1).astype(np.float32)
 
 
-def _stats(values: np.ndarray, names: list[str]) -> dict[str, Any]:
+def _stats(values: np.ndarray) -> dict[str, Any]:
     values = np.asarray(values, dtype=np.float64)
     return {
         "min": values.min(0).tolist(), "max": values.max(0).tolist(),
         "mean": values.mean(0).tolist(), "std": values.std(0).tolist(),
         "q01": np.quantile(values, .01, axis=0).tolist(), "q10": np.quantile(values, .10, axis=0).tolist(),
         "q50": np.quantile(values, .50, axis=0).tolist(), "q90": np.quantile(values, .90, axis=0).tolist(),
-        "q99": np.quantile(values, .99, axis=0).tolist(), "count": int(values.shape[0]), "names": names,
+        "q99": np.quantile(values, .99, axis=0).tolist(), "count": int(values.shape[0]),
     }
 
 
@@ -256,8 +256,8 @@ def prepare(
     info["features"]["action"] = {"dtype": "float32", "shape": [16], "names": ACTION_NAMES}
     info_path.write_text(json.dumps(info, indent=4) + "\n")
     stats = json.loads(stats_path.read_text())
-    stats["observation.state"] = _stats(np.concatenate(state_chunks), STATE_NAMES)
-    stats["action"] = _stats(np.concatenate(action_chunks), ACTION_NAMES)
+    stats["observation.state"] = _stats(np.concatenate(state_chunks))
+    stats["action"] = _stats(np.concatenate(action_chunks))
     stats_path.write_text(json.dumps(stats, indent=4) + "\n")
     return rows
 
