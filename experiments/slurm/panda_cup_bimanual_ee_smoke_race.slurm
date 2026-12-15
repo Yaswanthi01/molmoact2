@@ -76,6 +76,7 @@ export LEROBOT_VIDEO_BACKEND=pyav
 export HF_HOME="${HF_HOME:-$MOLMO_REPO_ROOT/.cache/huggingface}"
 export WANDB_MODE="${WANDB_MODE:-online}"
 export WANDB_PROJECT="${WANDB_PROJECT:-molmoact2-panda-bimanual}"
+export WANDB_ENTITY="${WANDB_ENTITY:-yaswanthi2001-karlsruhe-institute-of-technology}"
 export PYTORCH_ALLOC_CONF="expandable_segments:True"
 
 SMOKE_STEPS="${SMOKE_STEPS:-20}"
