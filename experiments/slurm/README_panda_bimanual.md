@@ -31,7 +31,7 @@ Optional settings can be supplied as environment variables:
 FULL_RUN_NAME=my-experiment \
 TRAIN_STEPS=30000 \
 SCHEDULER_T_MAX=80000 \
-SAVE_INTERVAL=6000 \
+SAVE_INTERVAL=5000 \
 GLOBAL_BATCH_SIZE=64 \
 DEVICE_BATCH_SIZE=2 \
 PREFERRED_GPUS=2 \
